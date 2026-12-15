@@ -789,7 +789,42 @@ public class XStream {
                         || type.getName().matches(".*\\$ProxyLazyValue")
                         || type.getName().matches("com\\.sun\\.jndi\\..*Enumerat(?:ion|or)")
                         || type.getName().matches(".*\\$URLData")
-                        || type.getName().matches(".*\\.xsltc\\.trax\\.TemplatesImpl"));
+                        || type.getName().matches(".*\\.xsltc\\.trax\\.TemplatesImpl")
+                        // CVE-2021-21341 to CVE-2021-21351, CVE-2021-29505 (exceptions stay allowed)
+                        || !Exception.class.isAssignableFrom(type)
+                            && (type.getName().equals("sun.awt.datatransfer.DataTransferer$IndexOrderComparator")
+                                || type.getName().equals("com.sun.corba.se.impl.activation.ServerTableEntry")
+                                || type.getName().equals(
+                                    "com.sun.tools.javac.processing.JavacProcessingEnvironment$NameProcessIterator")
+                                || type.getName().equals("sun.swing.SwingLazyValue")
+                                || type.getName().matches("(?:javax|sun\\.swing)\\..*LazyValue")
+                                || type.getName().matches(".*\\.Lazy(?:Search)?Enumeration.*")
+                                || type.getName().matches(".*\\$GetterSetterReflection")
+                                || type.getName().matches(".*\\$PrivilegedGetter")
+                                || type.getName().matches("(?:java|sun)\\.rmi\\..*")
+                                || type.getName().matches(".*\\$ServiceNameIterator")
+                                || type.getName().matches("javafx\\.collections\\.ObservableList\\$.*")
+                                || type.getName().matches(".*\\.bcel\\..*\\.util\\.ClassLoader")
+                                || InputStream.class.isAssignableFrom(type)
+                                || isTypeHierarchyOf(type, "java.nio.channels.Channel")
+                                || isTypeHierarchyOf(type, "javax.activation.DataSource")
+                                || isTypeHierarchyOf(type, "javax.sql.rowset.BaseRowSet")));
+            }
+
+            private boolean isTypeHierarchyOf(final Class type, final String typeName) {
+                if (type == null) {
+                    return false;
+                }
+                if (type.getName().equals(typeName)) {
+                    return true;
+                }
+                final Class[] interfaces = type.getInterfaces();
+                for (int i = 0; i < interfaces.length; ++i) {
+                    if (isTypeHierarchyOf(interfaces[i], typeName)) {
+                        return true;
+                    }
+                }
+                return isTypeHierarchyOf(type.getSuperclass(), typeName);
             }
 
             public Object unmarshal(HierarchicalStreamReader reader, UnmarshallingContext context) {

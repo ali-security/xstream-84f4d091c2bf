@@ -57,8 +57,10 @@ import com.thoughtworks.xstream.converters.Converter;
 import com.thoughtworks.xstream.converters.ConverterLookup;
 import com.thoughtworks.xstream.converters.ConverterRegistry;
 import com.thoughtworks.xstream.converters.DataHolder;
+import com.thoughtworks.xstream.converters.MarshallingContext;
 import com.thoughtworks.xstream.converters.SingleValueConverter;
 import com.thoughtworks.xstream.converters.SingleValueConverterWrapper;
+import com.thoughtworks.xstream.converters.UnmarshallingContext;
 import com.thoughtworks.xstream.converters.basic.BigDecimalConverter;
 import com.thoughtworks.xstream.converters.basic.BigIntegerConverter;
 import com.thoughtworks.xstream.converters.basic.BooleanConverter;
@@ -754,6 +756,45 @@ public class XStream {
         registerConverter(new ExternalizableConverter(mapper, classLoaderReference), PRIORITY_LOW);
 
         registerConverter(new NullConverter(), PRIORITY_VERY_HIGH);
+
+        // blacklist of types used in known exploits, see https://x-stream.github.io/security.html#workaround
+        registerConverter(new Converter() {
+            public boolean canConvert(Class type) {
+                return type != null
+                    && (
+                        // CVE-2017-7957
+                        type == void.class
+                        || type == Void.class
+                        // CVE-2020-26217
+                        || type.getName().equals("java.beans.EventHandler")
+                        || type.getName().equals("java.lang.ProcessBuilder")
+                        || type.getName().equals("javax.imageio.ImageIO$ContainsFilter")
+                        || type.getName().matches(".*\\$LazyIterator")
+                        || type.getName().startsWith("javax.crypto.")
+                        // CVE-2020-26258
+                        || type.getName().equals("jdk.nashorn.internal.objects.NativeString")
+                        // CVE-2020-26259
+                        || type.getName().matches(".*\\.ReadAllStream\\$FileStream")
+                        // CVE-2021-39139 to CVE-2021-39154
+                        || type.getName().startsWith("sun.reflect.")
+                        || type.getName().startsWith("sun.tracing.")
+                        || type.getName().startsWith("com.sun.corba.")
+                        || type.getName().matches(".*\\.ws\\.client\\.sei\\..*")
+                        || type.getName().matches(".*\\$ProxyLazyValue")
+                        || type.getName().matches("com\\.sun\\.jndi\\..*Enumerat(?:ion|or)")
+                        || type.getName().matches(".*\\$URLData")
+                        || type.getName().matches(".*\\.xsltc\\.trax\\.TemplatesImpl"));
+            }
+
+            public Object unmarshal(HierarchicalStreamReader reader, UnmarshallingContext context) {
+                throw new ConversionException("Unsupported type due to security reasons.");
+            }
+
+            public void marshal(Object source, HierarchicalStreamWriter writer, MarshallingContext context) {
+                throw new ConversionException("Unsupported type due to security reasons.");
+            }
+        }, PRIORITY_VERY_HIGH);
+
         registerConverter(new IntConverter(), PRIORITY_NORMAL);
         registerConverter(new FloatConverter(), PRIORITY_NORMAL);
         registerConverter(new DoubleConverter(), PRIORITY_NORMAL);
